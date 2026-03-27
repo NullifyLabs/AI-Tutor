@@ -1,0 +1,92 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai_trainer_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ai_trainer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_trainer_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_trainer}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_trainer}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ai_trainer_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  judge0:
+    image: judge0/judge0:1.13.1
+    container_name: ai_trainer_judge0
+    restart: unless-stopped
+    ports:
+      - "2358:2358"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - POSTGRES_HOST=judge0_postgres
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=judge0_dev
+      - POSTGRES_DB=judge0
+      - RAILS_MAX_THREADS=5
+      - DISABLE_DATABASE_ENVIRONMENT_CHECK=1
+    depends_on:
+      - redis
+      - judge0_postgres
+    privileged: true
+
+  judge0_postgres:
+    image: postgres:16-alpine
+    container_name: ai_trainer_judge0_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_dev
+      POSTGRES_DB: judge0
+    volumes:
+      - judge0_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  judge0_workers:
+    image: judge0/judge0:1.13.1
+    container_name: ai_trainer_judge0_workers
+    restart: unless-stopped
+    command: ["./scripts/workers"]
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - POSTGRES_HOST=judge0_postgres
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=judge0_dev
+      - POSTGRES_DB=judge0
+      - RAILS_MAX_THREADS=5
+    depends_on:
+      - judge0
+    privileged: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  judge0_postgres_data:
